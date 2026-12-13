@@ -2,10 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import useSWR from "swr";
 import { CornerDownLeft, Search } from "lucide-react";
-import { DOCUMENTS, ENTITIES, EVENTS, fmtShortDate, fmtTime } from "@/lib/case";
-import { ENTITY_COLOR, ENTITY_TYPE_LABEL, CATEGORY_COLOR, Dot, cx } from "@/components/ui";
-import { ALL_PAGES } from "./nav";
+import { fetcher } from "@/lib/api";
+import { eventTime, fmtShortDate } from "@/lib/format";
+import type { CaseData, CaseSummary } from "@/lib/types";
+import { CATEGORY_COLOR, Dot, ENTITY_COLOR, ENTITY_TYPE_LABEL, cx } from "@/components/ui";
+import { CASE_PAGES } from "./nav";
 
 interface Item {
   key: string;
@@ -16,43 +19,65 @@ interface Item {
   color?: string;
 }
 
-const ITEMS: Item[] = [
-  ...ALL_PAGES.map((p) => ({ key: "p" + p.href, group: "Pages", title: p.name, sub: p.hint, href: p.href })),
-  ...ENTITIES.map((e) => ({
-    key: "e" + e.id,
-    group: "People & identifiers",
-    title: e.label,
-    sub: `${ENTITY_TYPE_LABEL[e.type]} · ${e.role}`,
-    href: `/entity-explorer?id=${e.id}`,
-    color: ENTITY_COLOR[e.type],
-  })),
-  ...DOCUMENTS.map((d) => ({ key: "d" + d.id, group: "Evidence", title: d.file, sub: `${d.kind} · ${d.ref}`, href: `/documents?doc=${d.id}` })),
-  ...EVENTS.map((e) => ({
-    key: "v" + e.id,
-    group: "Events",
-    title: e.title,
-    sub: `${fmtShortDate(e.at)} ${e.dateOnly ? "" : fmtTime(e.at)}`.trim(),
-    href: `/timeline#${e.id}`,
-    color: CATEGORY_COLOR[e.category],
-  })),
-];
-
-export default function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  if (!open) return null;
-  return <Palette onClose={onClose} />;
+export default function CommandPalette(props: { open: boolean; onClose: () => void; caseId: string | null; caseData?: CaseData }) {
+  if (!props.open) return null;
+  return <Palette {...props} />;
 }
 
-function Palette({ onClose }: { onClose: () => void }) {
+function Palette({ onClose, caseId, caseData }: { onClose: () => void; caseId: string | null; caseData?: CaseData }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const { data: list } = useSWR<{ cases: CaseSummary[] }>("/api/cases", fetcher);
+
+  const items = useMemo<Item[]>(() => {
+    const out: Item[] = [];
+    if (caseId && caseData) {
+      const base = `/cases/${caseId}`;
+      out.push(...CASE_PAGES.map((p) => ({ key: "p" + p.name, group: "Pages", title: p.name, sub: p.hint, href: base + p.path })));
+      out.push(
+        ...caseData.entities.map((e) => ({
+          key: "e" + e.id,
+          group: "People & identifiers",
+          title: e.label,
+          sub: `${ENTITY_TYPE_LABEL[e.type]}${e.role ? " · " + e.role : ""}`,
+          href: `${base}/entities?id=${e.id}`,
+          color: ENTITY_COLOR[e.type],
+        })),
+      );
+      out.push(
+        ...caseData.documents.map((d) => ({
+          key: "d" + d.id,
+          group: "Evidence",
+          title: d.filename,
+          sub: `${d.code}${d.kind ? " · " + d.kind : ""}${d.ref ? " · " + d.ref : ""}`,
+          href: `${base}/evidence?doc=${d.id}`,
+        })),
+      );
+      out.push(
+        ...caseData.events.map((e) => ({
+          key: "v" + e.id,
+          group: "Events",
+          title: e.title,
+          sub: `${fmtShortDate(e.at)} ${eventTime(e)}`,
+          href: `${base}/timeline#${e.id}`,
+          color: CATEGORY_COLOR[e.category],
+        })),
+      );
+    }
+    out.push(
+      ...(list?.cases ?? []).map((c) => ({ key: "c" + c.id, group: "Cases", title: c.title, sub: `${c.ref}${c.location ? " · " + c.location : ""}`, href: `/cases/${c.id}` })),
+    );
+    out.push({ key: "acc", group: "Account", title: "Account settings", sub: "Profile, password, sessions", href: "/account" });
+    return out;
+  }, [caseId, caseData, list]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return ITEMS.filter((i) => i.group === "Pages" || i.group === "People & identifiers").slice(0, 14);
-    return ITEMS.filter((i) => `${i.title} ${i.sub}`.toLowerCase().includes(q)).slice(0, 30);
-  }, [query]);
+    if (!q) return items.filter((i) => i.group === "Pages" || i.group === "Cases").slice(0, 16);
+    return items.filter((i) => `${i.title} ${i.sub}`.toLowerCase().includes(q)).slice(0, 40);
+  }, [items, query]);
 
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.scrollIntoView({ block: "nearest" });
@@ -100,7 +125,7 @@ function Palette({ onClose }: { onClose: () => void }) {
               setIndex(0);
             }}
             onKeyDown={onKeyDown}
-            placeholder="Search people, SIMs, accounts, documents, events…"
+            placeholder={caseId ? "Search people, identifiers, documents, events…" : "Search cases…"}
             className="h-12 flex-1 bg-transparent text-[14px] text-fg placeholder:text-dim focus:outline-none"
             aria-label="Search"
           />

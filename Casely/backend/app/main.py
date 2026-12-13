@@ -1,48 +1,93 @@
-from fastapi import FastAPI
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from app.api import (
-    cases, transactions, communications, timeline,
-    network, documents, entities, relationships, reports,
-    audit, auth, ai
-)
-from app.core.config import settings
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
+from . import llm
+from .config import get_settings
+from .db import Base, SessionLocal, engine
+from .ingest import resume_pending
+from .routers import ask, auth, cases, documents, graph
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("casely")
+settings = get_settings()
+
+if settings.is_production and settings.secret_key.startswith("dev-only"):
+    raise RuntimeError("SECRET_KEY must be set in production")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    Base.metadata.create_all(engine)
+    resume_pending()
+    log.info("Casely API ready (AI %s)", "enabled" if llm.available() else "disabled")
+    yield
+
 
 app = FastAPI(
+    lifespan=lifespan,
     title="Casely API",
-    description="AI-Powered Crime Network Intelligence Platform — Every Case Has a Network.",
-    version="1.0.0",
+    version="2.0.0",
+    docs_url=None if settings.is_production else "/docs",
+    redoc_url=None,
+    openapi_url=None if settings.is_production else "/openapi.json",
 )
 
-# CORS Middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow all for demonstration
+    allow_origins=[o.strip() for o in settings.allowed_origins.split(",") if o.strip()],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Content-Type", "X-Casely-Client"],
 )
 
-# Register routers
-app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
-app.include_router(cases.router, prefix="/api/cases", tags=["cases"])
-app.include_router(transactions.router, prefix="/api", tags=["transactions"])
-app.include_router(communications.router, prefix="/api", tags=["communications"])
-app.include_router(timeline.router, prefix="/api", tags=["timeline"])
-app.include_router(network.router, prefix="/api", tags=["network"])
-app.include_router(documents.router, prefix="/api", tags=["documents"])
-app.include_router(entities.router, prefix="/api", tags=["entities"])
-app.include_router(relationships.router, prefix="/api", tags=["relationships"])
-app.include_router(reports.router, prefix="/api", tags=["reports"])
-app.include_router(audit.router, prefix="/api", tags=["audit"])
-app.include_router(ai.router, prefix="/api", tags=["ai"])
+UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
 
-@app.get("/health")
-async def health():
-    return {
-        "status": "healthy",
-        "platform": "Casely",
-        "tagline": "Every Case Has a Network.",
-        "case_loaded": "CR-2026-0842 (OPERATION SILENT LEDGER)",
-        "mode": "Demonstration"
-    }
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    # CSRF defence: browsers can't add custom headers to cross-site form posts.
+    if request.method in UNSAFE and request.url.path.startswith("/api/") and request.headers.get("x-casely-client") != "web":
+        return JSONResponse({"detail": "Missing client header"}, status_code=403)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cache-Control"] = response.headers.get("Cache-Control", "no-store")
+    if settings.is_production:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request: Request, exc: RequestValidationError):
+    first = exc.errors()[0] if exc.errors() else {}
+    field = ".".join(str(x) for x in first.get("loc", [])[1:])
+    msg = first.get("msg", "Invalid input").removeprefix("Value error, ")
+    return JSONResponse({"detail": f"{field}: {msg}" if field else msg}, status_code=422)
+
+
+@app.exception_handler(Exception)
+async def unhandled(_request: Request, exc: Exception):
+    log.exception("Unhandled error", exc_info=exc)
+    return JSONResponse({"detail": "Something went wrong on the server."}, status_code=500)
+
+
+@app.get("/api/health")
+def health():
+    db_ok = True
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+    except Exception:  # noqa: BLE001
+        db_ok = False
+    return {"ok": db_ok, "database": db_ok, "ai": llm.available()}
+
+
+for r in (auth.router, cases.router, documents.router, graph.router, ask.router):
+    app.include_router(r)

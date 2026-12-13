@@ -1,0 +1,18 @@
+# Render's free plan sleeps after 15 idle minutes; a periodic health check keeps
+# first loads fast. Remove this if you move the API to a paid plan.
+name: Keep API warm
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping health endpoint
+        run: curl -fsS --max-time 90 --retry 2 https://casely-swart.vercel.app/api/health || true
