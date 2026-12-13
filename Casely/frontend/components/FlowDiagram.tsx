@@ -1,120 +1,132 @@
-import { ACCOUNT_POSITIONS, DISPUTED, ONWARD, REPORTED_LOSS, entityById, lakh } from "@/lib/case";
+"use client";
 
-// Three columns: the complainant's account → what each recipient received → what each
-// holds after onward transfers. Onward transfers are drawn out of each account's
-// original receipt; money is fungible, so this is a simplification of order, not amount.
+import type { CaseModel } from "@/lib/model";
+import { shortMoney } from "@/lib/format";
+
+// A Sankey-style view of every transfer. Columns are assigned by the longest path
+// from an account that only sends money, so funds read left to right.
 
 const W = 960;
-const H = 330;
-const TOP = 26;
-const GAP = 22;
 const NODE = 10;
-const X = [170, 480, 790];
-const SPAN = H - TOP - GAP * 2;
-const k = SPAN / REPORTED_LOSS;
-
-const ACCS = ACCOUNT_POSITIONS.map((p) => p.account);
-
-function stack(values: number[]) {
-  let y = TOP;
-  return values.map((v) => {
-    const node = { y, h: v * k };
-    y += v * k + GAP;
-    return node;
-  });
-}
+const GAP = 22;
+const TOP = 28;
 
 function band(x1: number, y1: number, x2: number, y2: number, h: number) {
   const m = (x1 + x2) / 2;
   return `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2} L${x2},${y2 + h} C${m},${y2 + h} ${m},${y1 + h} ${x1},${y1 + h} Z`;
 }
 
-export default function FlowDiagram() {
-  const mid = stack(ACCS.map((a) => DISPUTED.find((t) => t.to === a)!.amount));
-  const end = stack(ACCOUNT_POSITIONS.map((p) => p.held));
-  const srcY = TOP + GAP; // centre the single source against the stacked column
-  const srcH = REPORTED_LOSS * k;
+export default function FlowDiagram({ m }: { m: CaseModel }) {
+  const transfers = m.transfers;
+  const ids = [...new Set(transfers.flatMap((t) => [t.source, t.target]))];
+  const out = new Map(ids.map((id) => [id, transfers.filter((t) => t.source === id)]));
 
-  // Disputed: source → middle
-  const disputed = ACCS.map((a, i) => {
-    const before = mid.slice(0, i).reduce((s, n) => s + n.h, 0);
-    return { key: a, path: band(X[0] + NODE, srcY + before, X[1], mid[i].y, mid[i].h) };
-  });
+  // Longest-path layering, ignoring edges that would close a cycle.
+  const layer = new Map<string, number>();
+  const visiting = new Set<string>();
+  const depth = (id: string): number => {
+    if (layer.has(id)) return layer.get(id)!;
+    visiting.add(id);
+    const incoming = transfers.filter((t) => t.target === id && !visiting.has(t.source));
+    const d = incoming.length ? Math.max(...incoming.map((t) => depth(t.source) + 1)) : 0;
+    visiting.delete(id);
+    layer.set(id, d);
+    return d;
+  };
+  ids.forEach(depth);
 
-  // Middle → end: retained amount + onward transfers, ordered by target.
-  const outCursor = mid.map((n) => n.y);
-  const inCursor = end.map((n) => n.y);
-  const flows: { key: string; path: string; onward: boolean; amount: number; mx: number; my: number }[] = [];
-  ACCS.forEach((a, i) => {
-    const received = DISPUTED.find((t) => t.to === a)!.amount;
-    const outs = ONWARD.filter((t) => t.from === a);
-    const retained = received - outs.reduce((s, t) => s + t.amount, 0);
-    const parts = [{ to: a, amount: retained, onward: false }, ...outs.map((t) => ({ to: t.to, amount: t.amount, onward: true }))].sort(
-      (p, q) => ACCS.indexOf(p.to) - ACCS.indexOf(q.to),
-    );
-    for (const p of parts) {
-      const j = ACCS.indexOf(p.to);
-      const h = p.amount * k;
-      const y1 = outCursor[i];
-      const y2 = inCursor[j];
-      flows.push({ key: `${a}-${p.to}`, path: band(X[1] + NODE, y1, X[2], y2, h), onward: p.onward, amount: p.amount, mx: (X[1] + X[2]) / 2, my: (y1 + y2) / 2 + h / 2 });
-      outCursor[i] += h;
-      inCursor[j] += h;
+  const cols = Math.max(...layer.values()) + 1;
+  const columns: string[][] = Array.from({ length: cols }, () => []);
+  ids.forEach((id) => columns[layer.get(id)!].push(id));
+
+  const size = (id: string) => {
+    const inflow = transfers.filter((t) => t.target === id).reduce((s, t) => s + t.amount!, 0);
+    const outflow = (out.get(id) ?? []).reduce((s, t) => s + t.amount!, 0);
+    return Math.max(inflow, outflow);
+  };
+  columns.forEach((c) => c.sort((a, b) => size(b) - size(a)));
+
+  const tallest = Math.max(...columns.map((c) => c.length));
+  const H = Math.max(260, tallest * 74);
+  const span = H - TOP - GAP * (tallest - 1);
+  const maxTotal = Math.max(...columns.map((c) => c.reduce((s, id) => s + size(id), 0)));
+  const k = span / maxTotal;
+
+  const x0 = 170;
+  const x1 = W - 190;
+  const X = (col: number) => (cols === 1 ? x0 : x0 + ((x1 - x0) * col) / (cols - 1));
+  const pos = new Map<string, { x: number; y: number; h: number }>();
+  columns.forEach((c, ci) => {
+    const total = c.reduce((s, id) => s + size(id) * k, 0) + GAP * (c.length - 1);
+    let y = TOP + (H - TOP - total) / 2;
+    for (const id of c) {
+      const h = Math.max(size(id) * k, 3);
+      pos.set(id, { x: X(ci), y, h });
+      y += h + GAP;
     }
   });
 
-  const label = (id: string) => entityById(id)!.label;
-  const holder = (id: string) => entityById(entityById(id)!.owner!)!.label;
+  const outCur = new Map(ids.map((id) => [id, pos.get(id)!.y]));
+  const inCur = new Map(ids.map((id) => [id, pos.get(id)!.y]));
+  const sorted = [...transfers].sort((a, b) => pos.get(a.target)!.y - pos.get(b.target)!.y);
+  const bands = sorted.map((t) => {
+    const h = t.amount! * k;
+    const s = pos.get(t.source)!;
+    const d = pos.get(t.target)!;
+    const y1 = outCur.get(t.source)!;
+    const y2 = inCur.get(t.target)!;
+    outCur.set(t.source, y1 + h);
+    inCur.set(t.target, y2 + h);
+    const back = d.x <= s.x;
+    return { t, h, origin: layer.get(t.source) === 0, path: band(s.x + NODE, y1, back ? d.x + NODE : d.x, y2, h), lx: d.x - 6, ly: y2 + h / 2 + 4 };
+  });
+
+  const color = (id: string) => {
+    const e = m.entity(id);
+    return e?.type === "person" || e?.type === "organization" ? "var(--color-fg)" : "var(--color-money)";
+  };
 
   return (
     <div className="overflow-x-auto">
-      <svg viewBox={`0 0 ${W} ${H + 10}`} className="min-w-[640px]" role="img" aria-label="Flow of the disputed ₹18.5 lakh from the complainant to recipient accounts and onward">
-        <g fontFamily="var(--font-mono)" fontSize="11" fill="var(--color-dim)">
-          <text x={X[0] + NODE} y={12} textAnchor="end">DEBITED</text>
-          <text x={X[1] + NODE / 2} y={12} textAnchor="middle">RECEIVED</text>
-          <text x={X[2]} y={12}>HELD AT END</text>
-        </g>
-
-        {disputed.map((d) => (
-          <path key={d.key} d={d.path} fill="var(--color-loss)" fillOpacity={0.28} />
-        ))}
-        {flows.map((f) => (
-          <path key={f.key} d={f.path} fill={f.onward ? "var(--color-money)" : "var(--color-dim)"} fillOpacity={f.onward ? 0.42 : 0.2}>
-            <title>{f.onward ? `Onward ${lakh(f.amount)}` : `Retained ${lakh(f.amount)}`}</title>
+      <svg viewBox={`0 0 ${W} ${H + 12}`} className="min-w-[640px]" role="img" aria-label="Flow of funds between accounts">
+        {bands.map(({ t, path, origin }) => (
+          <path key={t.id} d={path} fill={origin ? "var(--color-loss)" : "var(--color-money)"} fillOpacity={origin ? 0.22 : 0.36}>
+            <title>{`${m.label(t.source)} → ${m.label(t.target)}: ${shortMoney(t.amount!, m.case.currency)}`}</title>
           </path>
         ))}
-        {flows
-          .filter((f) => f.onward)
-          .map((f) => (
-            <text key={f.key + "t"} x={f.mx} y={f.my + 4} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="11" fill="var(--color-fg)" stroke="var(--color-surface)" strokeWidth={3} paintOrder="stroke">
-              {lakh(f.amount)}
+        {bands
+          .filter((b) => b.h >= 12)
+          .map((b) => (
+            <text key={b.t.id + "l"} x={b.lx} y={b.ly} textAnchor="end" fontFamily="var(--font-mono)" fontSize="11" fill="var(--color-fg)" stroke="var(--color-surface)" strokeWidth={3} paintOrder="stroke">
+              {shortMoney(b.t.amount!, m.case.currency)}
             </text>
           ))}
-
-        {/* nodes */}
-        <rect x={X[0]} y={srcY} width={NODE} height={srcH} rx={2} fill="var(--color-loss)" />
-        <text x={X[0] - 10} y={srcY + srcH / 2 - 4} textAnchor="end" fontSize="13" fill="var(--color-fg)">Jishu Ghosh</text>
-        <text x={X[0] - 10} y={srcY + srcH / 2 + 13} textAnchor="end" fontSize="12" fontFamily="var(--font-mono)" fill="var(--color-loss)">{lakh(REPORTED_LOSS)}</text>
-
-        {ACCS.map((a, i) => (
-          <g key={a}>
-            <rect x={X[1]} y={mid[i].y} width={NODE} height={mid[i].h} rx={2} fill="var(--color-money)" />
-            <text x={X[1] - 8} y={mid[i].y + 12} textAnchor="end" fontSize="12" fontFamily="var(--font-mono)" fill="var(--color-fg)" stroke="var(--color-surface)" strokeWidth={3} paintOrder="stroke">
-              {label(a)}
-            </text>
-            <text x={X[1] - 8} y={mid[i].y + 27} textAnchor="end" fontSize="11" fill="var(--color-muted)" stroke="var(--color-surface)" strokeWidth={3} paintOrder="stroke">
-              {holder(a)} · {lakh(DISPUTED.find((t) => t.to === a)!.amount)}
-            </text>
-
-            <rect x={X[2]} y={end[i].y} width={NODE} height={Math.max(end[i].h, 2)} rx={2} fill="var(--color-money)" />
-            <text x={X[2] + NODE + 10} y={end[i].y + end[i].h / 2 - 3} fontSize="12" fontFamily="var(--font-mono)" fill="var(--color-fg)">
-              {label(a)}
-            </text>
-            <text x={X[2] + NODE + 10} y={end[i].y + end[i].h / 2 + 12} fontSize="11" fill="var(--color-muted)">
-              {holder(a)} · {lakh(ACCOUNT_POSITIONS[i].held)}
-            </text>
-          </g>
-        ))}
+        {ids.map((id) => {
+          const p = pos.get(id)!;
+          const left = layer.get(id) === 0;
+          const e = m.entity(id);
+          return (
+            <g key={id}>
+              <rect x={p.x} y={p.y} width={NODE} height={p.h} rx={2} fill={color(id)} />
+              <text
+                x={left ? p.x - 8 : p.x + NODE + 8}
+                y={p.y + p.h / 2 - 2}
+                textAnchor={left ? "end" : "start"}
+                fontSize="12"
+                fontFamily={e?.type === "person" ? "var(--font-sans)" : "var(--font-mono)"}
+                fill="var(--color-fg)"
+                stroke="var(--color-surface)"
+                strokeWidth={3}
+                paintOrder="stroke"
+              >
+                {m.label(id)}
+              </text>
+              <text x={left ? p.x - 8 : p.x + NODE + 8} y={p.y + p.h / 2 + 13} textAnchor={left ? "end" : "start"} fontSize="11" fill="var(--color-muted)" stroke="var(--color-surface)" strokeWidth={3} paintOrder="stroke">
+                {[m.owner(e)?.label, shortMoney(size(id), m.case.currency)].filter(Boolean).join(" · ")}
+              </text>
+            </g>
+          );
+        })}
       </svg>
     </div>
   );

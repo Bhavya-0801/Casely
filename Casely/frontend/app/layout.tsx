@@ -5,29 +5,20 @@ import "@fontsource/ibm-plex-sans/600.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
-import AppShell from "@/components/shell/AppShell";
 
 export const metadata: Metadata = {
-  title: {
-    default: "Casely · Operation Silent Ledger",
-    template: "%s · Casely",
-  },
-  description:
-    "Casely connects case documents, bank records, call metadata and access logs into one evidence-grounded view of an investigation.",
+  title: { default: "Casely", template: "%s · Casely" },
+  description: "Casely turns case documents into an evidence-grounded timeline, network and money trail, with every finding traced to its source.",
   applicationName: "Casely",
+  robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = {
-  themeColor: "#0d0e10",
-  colorScheme: "dark",
-};
+export const viewport: Viewport = { themeColor: "#0d0e10", colorScheme: "dark" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>
-        <AppShell>{children}</AppShell>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
