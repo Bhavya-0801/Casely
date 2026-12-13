@@ -25,7 +25,7 @@ if settings.is_production and settings.secret_key.startswith("dev-only"):
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(engine)
     resume_pending()
-    log.info("Casely API ready (AI %s)", "enabled" if llm.available() else "disabled")
+    log.info("Casely API ready (AI: %s)", llm.provider_label() or "disabled")
     yield
 
 
@@ -86,7 +86,7 @@ def health():
             db.execute(text("SELECT 1"))
     except Exception:  # noqa: BLE001
         db_ok = False
-    return {"ok": db_ok, "database": db_ok, "ai": llm.available()}
+    return {"ok": db_ok, "database": db_ok, "ai": llm.available(), "ai_provider": llm.provider_label() or None}
 
 
 for r in (auth.router, cases.router, documents.router, graph.router, ask.router):
