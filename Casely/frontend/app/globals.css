@@ -1,51 +1,160 @@
 @import "tailwindcss";
 
-:root {
-  --bg-main: #000000;
-  --bg-sidebar: #050805;
-  --bg-card: #0A0F09;
-  --bg-card-hover: #121A11;
-  --border-color: #1A2619;
-  --border-subtle: #131D12;
-  --accent-primary: #6D8F63;
-  --accent-secondary: #8EAB85;
-  --accent-cyan: #7CA171;
-  --accent-warning: #D4A359;
-  --accent-critical: #C95A5A;
-  --text-main: #F4F7F2;
-  --text-muted: #9BB095;
-  --text-dim: #5A6E55;
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Surfaces: warm graphite, lightest last */
+  --color-canvas: #0d0e10;
+  --color-surface: #141518;
+  --color-raised: #1a1c20;
+  --color-hover: #202328;
+  --color-line: #24272c;
+  --color-line-strong: #33373e;
+
+  /* Text */
+  --color-fg: #ebe9e4;
+  --color-muted: #a19f99;
+  --color-dim: #6f6e6a;
+
+  /* Brand accent: muted sage, used for interaction only */
+  --color-accent: #9fbf96;
+  --color-accent-fg: #0d0e10;
+
+  /* Evidence categories. Each colour means one kind of record everywhere. */
+  --color-money: #d8a64e;
+  --color-loss: #df6d5b;
+  --color-comms: #78a3d6;
+  --color-digital: #ae93dc;
+  --color-physical: #5fb2a4;
+  --color-legal: #c4a17f;
+  --color-person: #ebe9e4;
 }
 
-body {
-  background-color: #000000;
-  background-image: 
-    radial-gradient(circle at 50% 30%, rgba(109, 143, 99, 0.28) 0%, rgba(109, 143, 99, 0.12) 28%, rgba(109, 143, 99, 0.04) 50%, rgba(0, 0, 0, 0.82) 72%, #000000 100%),
-    radial-gradient(circle at 50% 75%, rgba(109, 143, 99, 0.14) 0%, rgba(109, 143, 99, 0.03) 40%, transparent 65%),
-    radial-gradient(circle at 20% 20%, rgba(109, 143, 99, 0.05) 0%, transparent 35%),
-    radial-gradient(circle at 80% 80%, rgba(109, 143, 99, 0.05) 0%, transparent 35%);
-  background-attachment: fixed;
-  color: var(--text-main);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  overflow-x: hidden;
-  min-height: 100vh;
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "ss02";
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
 }
 
-/* Custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+@layer components {
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-dim);
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  .table th {
+    text-align: left;
+    font-weight: 500;
+    font-size: 12px;
+    color: var(--color-dim);
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--color-line);
+    white-space: nowrap;
+  }
+
+  .table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--color-line);
+    vertical-align: top;
+  }
+
+  .table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .table tbody tr:hover td {
+    background: color-mix(in srgb, var(--color-hover) 50%, transparent);
+  }
 }
 
-::-webkit-scrollbar-track {
-  background: #000000;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
-::-webkit-scrollbar-thumb {
-  background: #1A2619;
-  border-radius: 3px;
-}
+/* Print: the report page prints as a clean black-on-white document. */
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #6D8F63;
+  html,
+  body {
+    background: #fff !important;
+    color: #111 !important;
+    font-size: 11pt;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    border: 0 !important;
+    background: #fff !important;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+
+  .print-sheet * {
+    color: #111 !important;
+    border-color: #ccc !important;
+    background: transparent !important;
+  }
+
+  .print-sheet section {
+    break-inside: avoid;
+  }
 }

@@ -1,35 +1,32 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
+import type { Metadata, Viewport } from "next";
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/500.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
-import Sidebar from "@/components/layout/Sidebar";
-import TopNav from "@/components/layout/TopNav";
+import AppShell from "@/components/shell/AppShell";
 
 export const metadata: Metadata = {
-  title: "Casely — AI Crime Network Intelligence Platform",
-  description: "Every Case Has a Network. Evidence-grounded criminal investigation intelligence platform.",
+  title: {
+    default: "Casely · Operation Silent Ledger",
+    template: "%s · Casely",
+  },
+  description:
+    "Casely connects case documents, bank records, call metadata and access logs into one evidence-grounded view of an investigation.",
+  applicationName: "Casely",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  themeColor: "#0d0e10",
+  colorScheme: "dark",
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className="bg-[#000000] text-[#F4F7F2] min-h-screen antialiased flex flex-col">
-        <Suspense fallback={<div className="w-64 bg-[#050705] fixed h-screen" />}>
-          <Sidebar />
-        </Suspense>
-        <div className="flex-1 flex flex-col">
-          <Suspense fallback={<div className="h-14 bg-[#050705] ml-64" />}>
-            <TopNav />
-          </Suspense>
-          <main className="ml-64 p-6 flex-1 bg-transparent">
-            <Suspense fallback={<div className="p-8 text-[#9BB095]">Loading...</div>}>
-              {children}
-            </Suspense>
-          </main>
-        </div>
+      <body>
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );
