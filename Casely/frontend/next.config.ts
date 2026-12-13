@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 // The browser only ever talks to this site. /api/* is forwarded to the Casely
 // backend on Render, so the session cookie stays first-party and HttpOnly.
-const BACKEND_URL = (process.env.BACKEND_URL || "https://casely-api.onrender.com").replace(/\/$/, "");
+const BACKEND_URL = (process.env.BACKEND_URL || "https://casely-api-5lwn.onrender.com").replace(/\/$/, "");
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
