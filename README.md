@@ -4,7 +4,7 @@ Investigation workspace for evidence-led casework. Upload case documents; Casely
 
 - **Live app:** https://casely-swart.vercel.app
 - `Casely/frontend`: Next.js app on Vercel. `/api/*` is proxied to the backend, so the browser only talks to one origin.
-- `Casely/backend`: FastAPI service on Render, with Postgres. AI extraction and Q&A use Grok (xAI).
+- `Casely/backend`: FastAPI service on Render, with Postgres. AI extraction and Q&A use OpenAI (or Grok, if only an xAI key is set).
 
 ## Security
 
@@ -12,13 +12,13 @@ Investigation workspace for evidence-led casework. Upload case documents; Casely
 - Client IP addresses are stored only as a keyed **HMAC-SHA256**.
 - Every uploaded file gets a **SHA-256** fingerprint; downloads are refused if the stored bytes no longer match it.
 - Each case has a **hash-chained activity log**: every entry's hash covers the previous one, and the chain is re-verified whenever the log is viewed.
-- The Grok API key lives only in the backend's environment on Render. It is never in the repository and never sent to the browser.
+- The AI API key lives only in the backend's environment on Render. It is never in the repository and never sent to the browser.
 - Login, registration and AI endpoints are rate-limited. State-changing requests require a custom header (CSRF protection). Strict security headers and a Content Security Policy are set on both apps.
 - AI output is checked against the source: extracted items and answer citations without a verbatim match in the document are discarded.
 
 ## Deploy
 
-**Backend (Render).** `render.yaml` defines the API and a Postgres database. In Render: New → Blueprint → this repository. After the first deploy, open the `casely-api` service → Environment and add `GROK_API_KEY`. Optional: `GROK_MODEL` to pin a model.
+**Backend (Render).** `render.yaml` defines the API and a Postgres database. In Render: New → Blueprint → this repository. After the first deploy, open the `casely-api` service → Environment and add `OPENAI_API_KEY` (or `GROK_API_KEY`). Optional: `OPENAI_MODEL` to pin a model; otherwise the best current model is picked automatically.
 
 **Frontend (Vercel).** Root directory `Casely/frontend`. Set `BACKEND_URL` to the Render service URL if it differs from the default in `next.config.ts`.
 
