@@ -1,92 +1,134 @@
-"use client";
+import type { Metadata } from "next";
+import { CALLS, SIMS, entityById, fmtDuration, fmtShortDate } from "@/lib/case";
+import { Callout, DocRef, EntityLink, PageHeader, Panel } from "@/components/ui";
 
-import { useEffect, useState } from "react";
-import { PhoneCall, AlertTriangle, ShieldCheck, Clock } from "lucide-react";
-import { fetchCommunications } from "@/lib/api";
+export const metadata: Metadata = { title: "Calls" };
 
-export default function CommunicationsPage() {
-  const [calls, setCalls] = useState<any[]>([]);
+const LOGIN = Date.parse("2026-10-14T19:41:00");
 
-  useEffect(() => {
-    fetchCommunications().then(setCalls);
-  }, []);
+function relative(date: string, time: string) {
+  const mins = Math.round((Date.parse(`${date}T${time}:00`) - LOGIN) / 60000);
+  if (Math.abs(mins) >= 600) return null;
+  return `${mins < 0 ? "−" : "+"}${Math.abs(mins)} min`;
+}
+
+export default function CallsPage() {
+  const owner = (sim: string) => entityById(entityById(sim)!.owner!)!;
+  const cell = (a: string, b: string) => CALLS.filter((c) => c.from === a && c.to === b);
+  const maxSeconds = Math.max(...SIMS.flatMap((a) => SIMS.map((b) => cell(a, b).reduce((s, c) => s + c.seconds, 0))));
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-xl bg-[#0A0F09] border border-[#1A2619]">
-        <div>
-          <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-[#8EAB85]/20 text-[#8EAB85] border border-[#8EAB85]/30">
-            CDR Intelligence
-          </span>
-          <h1 className="text-xl font-bold text-[#F4F7F2] mt-2">Communication Intelligence</h1>
-          <p className="text-xs text-[#9BB095] mt-0.5">
-            Analysis of synthetic call records and subscriber SIM identity associations.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Calls"
+        description={`${CALLS.length} call detail records between four subscriber lines, 14–15 October.`}
+        actions={<DocRef id="D3" showFile />}
+      />
 
-      {/* Mandatory CDR Warning */}
-      <div className="p-4 rounded-xl bg-[#2A1E0B] border border-[#F5B942]/40 text-xs text-[#F5B942] space-y-1">
-        <div className="flex items-center gap-2 font-bold">
-          <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-          <span>EVIDENTIARY LIMITATION WARNING:</span>
-        </div>
-        <p className="text-amber-200/90 leading-relaxed pl-6">
-          Call metadata establishes recorded contact between subscriber identifiers only.
-          It does NOT establish the content, purpose, conversation topic, or criminal nature of any communication.
-        </p>
-      </div>
+      <Callout title="Metadata only." tone="var(--color-comms)">
+        These records show that two lines connected and for how long. They do not show who held the phones or what was said.
+      </Callout>
 
-      {/* Subscriber SIM Mapping Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { sim: "SIM-101", person: "Krishna Tayal", role: "IT Contractor" },
-          { sim: "SIM-202", person: "Manthan", role: "Recipient Account Holder" },
-          { sim: "SIM-303", person: "Naman", role: "Recipient Account Holder" },
-          { sim: "SIM-404", person: "Rohan", role: "Recipient Account Holder" }
-        ].map((sub, i) => (
-          <div key={i} className="p-4 rounded-xl bg-[#0A0F09] border border-[#1A2619]">
-            <span className="text-xs font-mono font-bold text-[#8EAB85]">{sub.sim}</span>
-            <div className="text-sm font-bold text-[#F4F7F2] mt-1">{sub.person}</div>
-            <div className="text-[10px] text-[#9BB095] mt-0.5">{sub.role}</div>
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Panel title="Who called whom" className="lg:col-span-5" meta="caller → receiver">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[340px] border-separate border-spacing-1 text-[12px]">
+              <thead>
+                <tr>
+                  <th />
+                  {SIMS.map((s) => (
+                    <th key={s} className="pb-1 text-center font-mono font-normal text-dim">
+                      {entityById(s)!.label.replace("SIM-", "")}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {SIMS.map((a) => (
+                  <tr key={a}>
+                    <th className="pr-2 text-right font-normal whitespace-nowrap">
+                      <span className="font-mono text-dim">{entityById(a)!.label.replace("SIM-", "")}</span>{" "}
+                      <span className="text-muted">{owner(a).label.split(" ")[0]}</span>
+                    </th>
+                    {SIMS.map((b) => {
+                      const calls = cell(a, b);
+                      const secs = calls.reduce((s, c) => s + c.seconds, 0);
+                      return (
+                        <td
+                          key={b}
+                          title={calls.length ? `${calls.length} call(s), ${fmtDuration(secs)} total` : undefined}
+                          className="h-12 rounded text-center align-middle"
+                          style={{
+                            background: a === b ? "transparent" : secs ? `color-mix(in srgb, var(--color-comms) ${18 + (secs / maxSeconds) * 50}%, transparent)` : "var(--color-raised)",
+                          }}
+                        >
+                          {a === b ? <span className="text-line-strong">·</span> : calls.length ? <span className="num font-mono text-fg">{calls.length}</span> : null}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
+          <p className="mt-3 text-[12.5px] text-dim">Shade shows total talk time. SIM-101 never calls 303 or 404 directly; contact passes through 202.</p>
+        </Panel>
+
+        <Panel title="Lines" className="lg:col-span-7" bodyClassName="p-0">
+          <ul className="divide-y divide-line">
+            {SIMS.map((s) => {
+              const n = CALLS.filter((c) => c.from === s || c.to === s);
+              return (
+                <li key={s} className="flex items-center gap-4 px-4 py-3">
+                  <EntityLink id={s} className="w-16" />
+                  <div className="min-w-0 flex-1">
+                    <EntityLink id={owner(s).id} className="text-[13.5px]" />
+                    <div className="text-[12px] text-dim">{owner(s).role}</div>
+                  </div>
+                  <div className="num text-right font-mono text-[12.5px] text-muted">
+                    {n.length} calls · {fmtDuration(n.reduce((t, c) => t + c.seconds, 0))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
       </div>
 
-      {/* CDR Table */}
-      <div className="p-5 rounded-xl bg-[#0A0F09] border border-[#1A2619] space-y-3">
-        <h3 className="text-sm font-bold text-[#F4F7F2]">Call Detail Records (5 Seeded Logs)</h3>
-        <table className="w-full text-xs text-left">
-          <thead className="bg-[#050805] text-[#9BB095] uppercase text-[10px] border-b border-[#1A2619]">
-            <tr>
-              <th className="p-3">Call ID</th>
-              <th className="p-3">Date</th>
-              <th className="p-3">Time (IST)</th>
-              <th className="p-3">Caller SIM & Associated Person</th>
-              <th className="p-3">Receiver SIM & Associated Person</th>
-              <th className="p-3">Duration</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#1A2619]/50">
-            {calls.map((c, i) => (
-              <tr key={i} className="hover:bg-[#121A11]">
-                <td className="p-3 font-mono text-[#8EAB85]">{c.id}</td>
-                <td className="p-3 text-[#9BB095]">{c.date}</td>
-                <td className="p-3 font-mono text-[#F4F7F2]">{c.time}</td>
-                <td className="p-3">
-                  <span className="font-mono text-[#8EAB85] font-bold">{c.caller_sim}</span>
-                  <span className="text-[#9BB095] ml-1.5">({c.caller_person})</span>
-                </td>
-                <td className="p-3">
-                  <span className="font-mono text-[#8EAB85] font-bold">{c.receiver_sim}</span>
-                  <span className="text-[#9BB095] ml-1.5">({c.receiver_person})</span>
-                </td>
-                <td className="p-3 font-mono font-semibold text-[#F4F7F2]">{c.duration_seconds} seconds</td>
+      <Panel title="Call records" bodyClassName="p-0">
+        <div className="overflow-x-auto">
+          <table className="table min-w-[680px]">
+            <thead>
+              <tr>
+                <th>Record</th>
+                <th>When</th>
+                <th>From</th>
+                <th>To</th>
+                <th className="text-right">Duration</th>
+                <th className="text-right">vs. 19:41 login</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {CALLS.map((c) => (
+                <tr key={c.id}>
+                  <td className="font-mono text-[12.5px] text-muted">{c.id}</td>
+                  <td className="num whitespace-nowrap font-mono text-[12.5px]">
+                    {fmtShortDate(c.date)} {c.time}
+                  </td>
+                  <td>
+                    <EntityLink id={c.from} /> <span className="text-[12.5px] text-dim">{owner(c.from).label}</span>
+                  </td>
+                  <td>
+                    <EntityLink id={c.to} /> <span className="text-[12.5px] text-dim">{owner(c.to).label}</span>
+                  </td>
+                  <td className="num text-right font-mono">{fmtDuration(c.seconds)}</td>
+                  <td className="num text-right font-mono text-muted">{relative(c.date, c.time) ?? "next day"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
     </div>
   );
 }

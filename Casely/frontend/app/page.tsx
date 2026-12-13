@@ -1,263 +1,137 @@
-"use client";
-
-import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import {
-  FolderOpen, Users, FileText, ArrowRightLeft, DollarSign,
-  Network, ArrowUpRight, ShieldCheck, Clock, ExternalLink
-} from "lucide-react";
-import { fetchOverview, fetchTransactions, fetchTimeline } from "@/lib/api";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
+  ACCOUNT_POSITIONS, CASE, CASE_ID, DOCUMENTS, KEY_FINDINGS, ONWARD, ONWARD_TOTAL, OPEN_QUESTIONS,
+  REPORTED_LOSS, STATS, DISPUTED, entityById, fmtDate, inr, lakh,
+} from "@/lib/case";
+import { ButtonLink, DocRef, PageHeader, Panel, Stat } from "@/components/ui";
+import WindowChart from "@/components/WindowChart";
+
+const HOLD_COLORS = ["#8a6a33", "#b48a42", "var(--color-money)"];
 
 export default function OverviewPage() {
-  const [overview, setOverview] = useState<any>(null);
-  const [financials, setFinancials] = useState<any>(null);
-  const [timeline, setTimeline] = useState<any[]>([]);
-
-  useEffect(() => {
-    fetchOverview().then(setOverview);
-    fetchTransactions().then(setFinancials);
-    fetchTimeline().then(events => setTimeline(events.slice(0, 5)));
-  }, []);
-
-  if (!overview) {
-    return <div className="p-8 text-center text-[#9BB095]">Loading Casely Intelligence Overview...</div>;
-  }
-
-  const kpis = [
-    { label: "Active Investigations", value: "1", sub: "CR-2026-0842", icon: FolderOpen, color: "#6D8F63" },
-    { label: "Identified Individuals", value: "5", sub: "Verified Entities", icon: Users, color: "#8EAB85" },
-    { label: "Source Documents", value: "6", sub: "Seeded Evidence", icon: FileText, color: "#7CA171" },
-    { label: "Recorded Transactions", value: "6", sub: "3 Initial + 3 Subsequent", icon: ArrowRightLeft, color: "#F5B942" },
-    { label: "Reported Financial Loss", value: "₹18.5L", sub: "Initial Disputed Debits", icon: DollarSign, color: "#EF5350" },
-    { label: "Extracted Relationships", value: "19", sub: "Graph Linkages", icon: Network, color: "#8EAB85" },
-  ];
-
-  // Prepare chart data
-  const chartData = financials?.transactions.map((t: any) => ({
-    name: `${t.sender.split(' ')[0]} → ${t.receiver.split(' ')[0]}`,
-    amount: t.amount / 100000,
-    type: t.transfer_type,
-    fullAmount: `₹${(t.amount).toLocaleString('en-IN')}`
-  })) || [];
-
   return (
     <div className="space-y-6">
-      {/* Top Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-xl bg-gradient-to-r from-[#0A0F09] via-[#080D08] to-[#0A0F09] border border-[#1A2619]">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 text-[10px] uppercase font-bold tracking-wider rounded bg-[#6D8F63]/20 text-[#6D8F63] border border-[#6D8F63]/30">
-              Intelligence Operations
-            </span>
-            <span className="text-xs text-[#9BB095]">Casely Active Casefile</span>
-          </div>
-          <h1 className="text-2xl font-bold text-[#F4F7F2] mt-1.5">Casely Intelligence Overview</h1>
-          <p className="text-sm text-[#9BB095] mt-0.5">
-            Investigative intelligence derived from connected evidence, digital access logs, and financial flows.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Link
-            href="/investigations/cr-2026-0842"
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#6D8F63] hover:bg-[#597850] text-white text-xs font-semibold shadow-lg shadow-[#6D8F63]/20 transition-all"
-          >
-            <span>Open Case Workspace</span>
-            <ArrowUpRight className="w-4 h-4" />
+      <PageHeader
+        title={CASE.title}
+        description={
+          <>
+            {CASE.category} · {CASE.location} · reported {fmtDate(CASE.registered)} under{" "}
+            <span className="font-mono text-[12.5px]">{CASE.firRef}</span>
+          </>
+        }
+        actions={
+          <>
+            <ButtonLink href="/assistant">Ask the record</ButtonLink>
+            <ButtonLink href={`/investigations/${CASE_ID}`} variant="primary">
+              Open case file
+            </ButtonLink>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-x-6 gap-y-5 rounded-lg border border-line bg-surface p-5 sm:grid-cols-3 xl:grid-cols-6">
+        <Stat label="Reported loss" value={inr(REPORTED_LOSS)} tone="var(--color-loss)" note={`${DISPUTED.length} debits in 27 minutes`} />
+        <Stat label="Moved onward" value={inr(ONWARD_TOTAL)} note={`${ONWARD.length} transfers, not extra loss`} />
+        <Stat label="People" value={STATS.people} note="1 complainant, 4 named" />
+        <Stat label="Identifiers" value={STATS.identifiers} note="SIMs, accounts, device, car" />
+        <Stat label="Evidence" value={STATS.documents} note="Source documents" />
+        <Stat label="Documented links" value={STATS.links} note={`${STATS.events} dated events`} />
+      </div>
+
+      <Panel
+        title="The evening of 14 October"
+        meta={
+          <Link href="/timeline" className="inline-flex items-center gap-1 hover:text-fg">
+            Full timeline <ArrowRight className="size-3.5" />
           </Link>
-          <Link
-            href="/network-analysis"
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#121A11] hover:bg-[#1A2818] text-[#F4F7F2] border border-[#1A2619] text-xs font-semibold transition-all"
-          >
-            <Network className="w-4 h-4 text-[#8EAB85]" />
-            <span>Launch Graph</span>
-          </Link>
-        </div>
+        }
+      >
+        <WindowChart />
+        <p className="mt-3 text-[12.5px] text-dim">
+          The 19:38 call ends about two minutes before the login. The first debit follows 24 minutes later, and the sedan reaches the ATM 46 minutes after the last.
+        </p>
+      </Panel>
+
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        <Panel title="What the record shows" className="lg:col-span-7" bodyClassName="p-0">
+          <ol className="divide-y divide-line">
+            {KEY_FINDINGS.map((f, i) => (
+              <li key={i} className="flex gap-4 px-4 py-3.5">
+                <span className="num w-4 shrink-0 font-mono text-[12px] text-dim">{i + 1}</span>
+                <p className="flex-1 text-[13.5px] leading-relaxed text-fg">{f.text}</p>
+                <span className="shrink-0">
+                  <DocRef id={f.doc} />
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Panel>
+
+        <Panel title="Still unknown" className="lg:col-span-5" bodyClassName="p-0">
+          <ul className="divide-y divide-line">
+            {OPEN_QUESTIONS.map((q, i) => (
+              <li key={i} className="px-4 py-3.5 text-[13.5px] leading-relaxed text-muted">
+                {q}
+              </li>
+            ))}
+          </ul>
+        </Panel>
       </div>
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
-        {kpis.map((kpi, idx) => {
-          const Icon = kpi.icon;
-          return (
-            <div
-              key={idx}
-              className="p-4 rounded-xl bg-[#0A0F09] border border-[#1A2619] hover:border-[#6D8F63]/50 transition-all flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-[#9BB095] leading-tight">{kpi.label}</span>
-                <Icon className="w-4 h-4 flex-shrink-0" style={{ color: kpi.color }} />
-              </div>
-              <div className="mt-3">
-                <div className="text-xl font-bold text-[#F4F7F2] font-mono tracking-tight">{kpi.value}</div>
-                <div className="text-[10px] text-[#9BB095] mt-0.5 truncate">{kpi.sub}</div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Central Section: Active Case & Financial Chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Active Investigation Card */}
-        <div className="lg:col-span-5 p-5 rounded-xl bg-[#0A0F09] border border-[#1A2619] flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Active Case
-              </span>
-              <span className="text-xs font-mono text-[#8EAB85]">CR-2026-0842</span>
-            </div>
-            <h3 className="text-lg font-bold text-[#F4F7F2] mt-3">OPERATION SILENT LEDGER</h3>
-            <p className="text-xs text-[#9BB095] mt-1 leading-relaxed">
-              {overview.case.case_summary}
-            </p>
-
-            <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-[#1A2619]/70 text-xs">
-              <div>
-                <span className="text-[#9BB095] block text-[10px]">Location</span>
-                <span className="text-[#F4F7F2] font-medium">{overview.case.location}</span>
-              </div>
-              <div>
-                <span className="text-[#9BB095] block text-[10px]">Category</span>
-                <span className="text-[#F4F7F2] font-medium truncate block">{overview.case.category}</span>
-              </div>
-              <div>
-                <span className="text-[#9BB095] block text-[10px]">FIR Reference</span>
-                <span className="text-[#6D8F63] font-mono">{overview.case.fir_ref}</span>
-              </div>
-              <div>
-                <span className="text-[#9BB095] block text-[10px]">Reported Loss</span>
-                <span className="text-[#EF5350] font-bold font-mono">₹18,50,000</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-5 pt-3 border-t border-[#1A2619] flex items-center justify-between">
-            <span className="text-[11px] text-[#9BB095]">Single Primary Casefile</span>
-            <Link
-              href="/investigations/cr-2026-0842"
-              className="text-xs text-[#6D8F63] hover:underline font-semibold flex items-center gap-1"
-            >
-              Open Full Workspace →
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        <Panel
+          title="Where the disputed money sits"
+          className="lg:col-span-7"
+          meta={
+            <Link href="/financial-intelligence" className="inline-flex items-center gap-1 hover:text-fg">
+              Money trail <ArrowRight className="size-3.5" />
             </Link>
+          }
+        >
+          <div className="flex h-3 overflow-hidden rounded-sm">
+            {ACCOUNT_POSITIONS.map((p, i) => (
+              <div key={p.account} style={{ width: `${(p.held / REPORTED_LOSS) * 100}%`, background: HOLD_COLORS[i] }} className="border-r border-surface last:border-r-0" />
+            ))}
           </div>
-        </div>
-
-        {/* Financial Flow Bar Chart */}
-        <div className="lg:col-span-7 p-5 rounded-xl bg-[#0A0F09] border border-[#1A2619]">
-          <div className="flex items-center justify-between mb-2">
-            <div>
-              <h3 className="text-sm font-bold text-[#F4F7F2]">Recorded Financial Activity (₹ Lakhs)</h3>
-              <p className="text-[11px] text-[#9BB095]">
-                Initial unauthorized transfers (Blue) vs Subsequent recipient transfers (Purple)
-              </p>
-            </div>
-            <Link href="/financial-intelligence" className="text-xs text-[#6D8F63] hover:underline">
-              Details →
-            </Link>
-          </div>
-
-          <div className="h-48 w-full mt-2">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <XAxis dataKey="name" stroke="#9BB095" fontSize={10} tickLine={false} />
-                <YAxis stroke="#9BB095" fontSize={10} tickLine={false} tickFormatter={(v) => `₹${v}L`} />
-                <Tooltip
-                  contentStyle={{ backgroundColor: "#050805", borderColor: "#1A2619", borderRadius: "8px", fontSize: "11px" }}
-                  formatter={(value: any, name: any, item: any) => [item.payload.fullAmount, item.payload.type === "initial" ? "Initial Disputed Debit" : "Subsequent Transfer"]}
-                />
-                <Bar dataKey="amount" radius={[4, 4, 0, 0]}>
-                  {chartData.map((entry: any, index: number) => (
-                    <Cell key={`cell-${index}`} fill={entry.type === "initial" ? "#6D8F63" : "#7CA171"} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="mt-3 flex items-center justify-between text-[11px] text-[#9BB095] bg-[#050805] p-2.5 rounded-lg border border-[#1A2619]">
-            <div className="flex items-center gap-4">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#6D8F63]"></span> Initial Outgoing: ₹18.50L
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#7CA171]"></span> Subsequent Internal: ₹10.50L
-              </span>
-            </div>
-            <span className="text-amber-400/90 text-[10px]">
-              Note: Subsequent transfers do not increase total reported loss.
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Lower Section: Timeline Preview & Entity Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Timeline Preview */}
-        <div className="lg:col-span-7 p-5 rounded-xl bg-[#0A0F09] border border-[#1A2619]">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#8EAB85]" />
-              <h3 className="text-sm font-bold text-[#F4F7F2]">Recent Chronological Events</h3>
-            </div>
-            <Link href="/timeline" className="text-xs text-[#6D8F63] hover:underline">
-              Full Timeline (11 Events) →
-            </Link>
-          </div>
-
-          <div className="space-y-3">
-            {timeline.map((ev, i) => (
-              <div key={i} className="flex items-start gap-3 p-2.5 rounded-lg bg-[#050805] border border-[#1A2619]">
-                <div className="text-[10px] font-mono text-[#8EAB85] bg-[#0A0F09] px-2 py-1 rounded border border-[#1A2619] flex-shrink-0">
-                  {ev.event_time.split("T")[1]?.slice(0, 5) || "Time"}
+          <div className="mt-4 grid grid-cols-3 gap-4">
+            {ACCOUNT_POSITIONS.map((p, i) => (
+              <div key={p.account}>
+                <div className="flex items-center gap-2 text-[12px] text-muted">
+                  <span className="size-2 rounded-sm" style={{ background: HOLD_COLORS[i] }} />
+                  <span className="font-mono">{entityById(p.account)!.label}</span>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-[#1A2619] text-[#9BB095]">
-                      {ev.category}
-                    </span>
-                    <span className="text-[10px] text-gray-500 truncate">{ev.source_document_ref}</span>
-                  </div>
-                  <p className="text-xs text-[#F4F7F2] mt-0.5 line-clamp-1">{ev.description}</p>
+                <div className="num mt-1 font-mono text-[17px]">{lakh(p.held)}</div>
+                <div className="text-[12px] text-dim">
+                  {entityById(p.holder)!.label} · received {lakh(p.received)}
                 </div>
               </div>
             ))}
           </div>
-        </div>
+        </Panel>
 
-        {/* Entity Distribution Panel */}
-        <div className="lg:col-span-5 p-5 rounded-xl bg-[#0A0F09] border border-[#1A2619]">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-bold text-[#F4F7F2]">Entity Distribution</h3>
-            <Link href="/entity-explorer" className="text-xs text-[#6D8F63] hover:underline">
-              Explorer →
+        <Panel
+          title="Evidence"
+          className="lg:col-span-5"
+          bodyClassName="p-0"
+          meta={
+            <Link href="/documents" className="inline-flex items-center gap-1 hover:text-fg">
+              Read <ArrowRight className="size-3.5" />
             </Link>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            {[
-              { type: "People", count: 5, color: "#6D8F63", desc: "Complainant, contractor & recipients" },
-              { type: "Phone / SIM IDs", count: 4, color: "#8EAB85", desc: "SIM-101 to SIM-404" },
-              { type: "Bank Accounts", count: 3, color: "#F5B942", desc: "Suffixes 1042, 2281, 9033" },
-              { type: "Hardware Devices", count: 1, color: "#7CA171", desc: "DEV-77 issued for maintenance" },
-              { type: "Vehicles", count: 1, color: "#EF5350", desc: "Partial RJ14-DEMO-4821" },
-              { type: "Locations", count: 1, color: "#10B981", desc: "Finance Workstation / ATM" },
-            ].map((ent, i) => (
-              <div key={i} className="p-3 rounded-lg bg-[#050805] border border-[#1A2619]">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[#9BB095]">{ent.type}</span>
-                  <span className="text-base font-bold font-mono" style={{ color: ent.color }}>{ent.count}</span>
-                </div>
-                <p className="text-[10px] text-gray-500 mt-1 line-clamp-1">{ent.desc}</p>
-              </div>
+          }
+        >
+          <ul className="divide-y divide-line">
+            {DOCUMENTS.map((d) => (
+              <li key={d.id}>
+                <Link href={`/documents?doc=${d.id}`} className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-raised/50">
+                  <span className="w-5 font-mono text-[11.5px] text-dim">{d.id}</span>
+                  <span className="flex-1 truncate text-[13px]">{d.kind}</span>
+                  <span className="font-mono text-[11.5px] text-dim">{d.ref}</span>
+                </Link>
+              </li>
             ))}
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-[#1A2619] text-[11px] text-[#9BB095]">
-            All entities extracted from verified documents in Operation Silent Ledger.
-          </div>
-        </div>
+          </ul>
+        </Panel>
       </div>
     </div>
   );

@@ -1,90 +1,65 @@
-"use client";
+import type { Metadata } from "next";
+import { API_URL } from "@/lib/assistant";
+import { DOCUMENTS, STATS } from "@/lib/case";
+import { PageHeader, Panel } from "@/components/ui";
 
-import { useState } from "react";
-import { Settings, Key, Database, Shield, CheckCircle2 } from "lucide-react";
+export const metadata: Metadata = { title: "Settings" };
+
+const SHORTCUTS = [
+  ["⌘ K  or  Ctrl K", "Search people, records and pages"],
+  ["/", "Open search"],
+  ["↑ ↓  then  Enter", "Move through search results"],
+  ["Esc", "Close search or the menu"],
+  ["Enter", "Ask, on the Ask the record page"],
+  ["Shift Enter", "New line in a question"],
+];
 
 export default function SettingsPage() {
-  const [apiKey, setApiKey] = useState("");
-  const [saved, setSaved] = useState(false);
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
-  };
+  const rows = [
+    ["Case data", `Built in: ${STATS.documents} documents, ${STATS.events} events, ${STATS.links} links`],
+    ["Assistant", API_URL ? `Casely backend at ${API_URL}, with the built-in index as fallback` : "Built-in case index (no backend configured)"],
+    ["Activity log", "Stored in this browser only"],
+  ];
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-xl bg-[#0A0F09] border border-[#1A2619]">
-        <div>
-          <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-[#6D8F63]/20 text-[#6D8F63] border border-[#6D8F63]/30">
-            System Configuration
-          </span>
-          <h1 className="text-xl font-bold text-[#F4F7F2] mt-2">Platform Settings</h1>
-          <p className="text-xs text-[#9BB095] mt-0.5">
-            Configure external AI model credentials, vector store endpoints, and demonstration toggles.
+    <div className="max-w-3xl space-y-6">
+      <PageHeader title="Settings" description="How this deployment is configured." />
+
+      <Panel title="Data source" bodyClassName="p-0">
+        <dl className="divide-y divide-line">
+          {rows.map(([k, v]) => (
+            <div key={k} className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_1fr]">
+              <dt className="text-[13px] text-dim">{k}</dt>
+              <dd className="break-words text-[13.5px]">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
+
+      <Panel title="Connecting the backend">
+        <div className="space-y-3 text-[13.5px] leading-relaxed text-muted">
+          <p>
+            The FastAPI service in <code className="font-mono text-[12.5px] text-fg">backend/</code> can answer questions with a language model over the same{" "}
+            {DOCUMENTS.length} documents. To use it, deploy it and set this environment variable on the frontend, then redeploy:
+          </p>
+          <pre className="overflow-x-auto rounded-md border border-line bg-canvas px-3.5 py-2.5 font-mono text-[12.5px] text-fg">NEXT_PUBLIC_API_URL=https://your-casely-api.example.com</pre>
+          <p>
+            API keys belong on the backend (<code className="font-mono text-[12.5px] text-fg">GEMINI_API_KEY</code>), never in the browser. If the backend is unreachable
+            the assistant falls back to the built-in index, so the site keeps working.
           </p>
         </div>
-      </div>
+      </Panel>
 
-      {/* AI Credentials Card */}
-      <div className="p-6 rounded-xl bg-[#0A0F09] border border-[#1A2619] space-y-4">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#F4F7F2]">
-          <Key className="w-4 h-4 text-[#6D8F63]" />
-          <span>Google Gemini API Key</span>
-        </div>
-        <p className="text-xs text-[#9BB095] leading-relaxed">
-          Provide your Google Gemini API key to activate live inference and dynamic document analysis. If omitted, Casely runs seamlessly in verified local Demonstration Mode with zero network dependencies.
-        </p>
-
-        <form onSubmit={handleSave} className="space-y-3">
-          <input
-            type="password"
-            placeholder="AIzaSy..."
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-lg bg-[#050805] border border-[#1A2619] text-xs text-[#F4F7F2] font-mono placeholder-gray-600 focus:outline-none focus:border-[#6D8F63]"
-          />
-          <div className="flex items-center justify-between">
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-lg bg-[#6D8F63] hover:bg-[#597850] text-white text-xs font-semibold shadow"
-            >
-              Save Configuration
-            </button>
-            {saved && (
-              <span className="text-xs text-emerald-400 flex items-center gap-1 font-medium">
-                <CheckCircle2 className="w-4 h-4" /> Credentials saved securely
-              </span>
-            )}
-          </div>
-        </form>
-      </div>
-
-      {/* Database & Graph Status */}
-      <div className="p-6 rounded-xl bg-[#0A0F09] border border-[#1A2619] space-y-3">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#F4F7F2]">
-          <Database className="w-4 h-4 text-[#8EAB85]" />
-          <span>Database & Graph Connections</span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-          <div className="p-3 rounded-lg bg-[#050805] border border-[#1A2619]">
-            <span className="text-[#9BB095] block text-[10px]">Relational Store</span>
-            <span className="text-emerald-400 font-semibold mt-1 block">Active (SQLite/aiosqlite)</span>
-            <span className="text-[10px] text-gray-500 font-mono">casely.db</span>
-          </div>
-          <div className="p-3 rounded-lg bg-[#050805] border border-[#1A2619]">
-            <span className="text-[#9BB095] block text-[10px]">Graph Engine</span>
-            <span className="text-[#8EAB85] font-semibold mt-1 block">Embedded (Cytoscape.js)</span>
-            <span className="text-[10px] text-gray-500 font-mono">15 Nodes, 19 Edges</span>
-          </div>
-          <div className="p-3 rounded-lg bg-[#050805] border border-[#1A2619]">
-            <span className="text-[#9BB095] block text-[10px]">Vector Store</span>
-            <span className="text-[#7CA171] font-semibold mt-1 block">Grounded Index (Qdrant Mode)</span>
-            <span className="text-[10px] text-gray-500 font-mono">6 Document Chunks</span>
-          </div>
-        </div>
-      </div>
+      <Panel title="Keyboard shortcuts" bodyClassName="p-0">
+        <dl className="divide-y divide-line">
+          {SHORTCUTS.map(([k, v]) => (
+            <div key={k} className="flex items-center justify-between gap-4 px-4 py-2.5">
+              <dt className="text-[13.5px] text-muted">{v}</dt>
+              <dd className="whitespace-pre font-mono text-[12px] text-fg">{k}</dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
     </div>
   );
 }
